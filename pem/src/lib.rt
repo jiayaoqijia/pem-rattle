@@ -1,0 +1,172 @@
+// Copyright 2026 The pem-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! One canonical, headerless PEM block. The payload is opaque.
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn valid_label(tag: &[u8]) -> bool
+    ensures { result ≡ specs.label false tag.now }
+{
+    let mut after = false;
+    for &b in tag {
+        if (b >= 65 && b <= 90) || (b >= 48 && b <= 57) {
+            after = true;
+        } else if after && (b == 32 || b == 45) {
+            after = false;
+        } else {
+            return false;
+        }
+    }
+    after
+}
+
+fn begin(tag: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.begin tag.now }
+{
+    let mut out = Vec::new();
+    out.extend_from_bytes(b"-----BEGIN ");
+    out.extend_from_bytes(tag);
+    out.extend_from_bytes(b"-----\r\n");
+    out
+}
+
+fn end(tag: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.end tag.now }
+{
+    let mut out = Vec::new();
+    out.extend_from_bytes(b"\r\n-----END ");
+    out.extend_from_bytes(tag);
+    out.extend_from_bytes(b"-----\r\n");
+    out
+}
+
+fn wrap(text: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.wrap 0 text.now }
+{
+    let mut out = Vec::new();
+    let mut col = 0u8;
+    for &b in text {
+        if col == 64 {
+            out.extend_from_bytes(b"\r\n");
+            col = 0;
+        }
+        out.push(b);
+        col += 1;
+    }
+    out
+}
+
+fn strip(body: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.strip 0 body.now }
+{
+    let mut out = Vec::new();
+    let mut col = 0u8;
+    for &b in body {
+        if col < 64 { out.push(b); }
+        col = if col == 65 { 0 } else { col + 1 };
+    }
+    out
+}
+
+fn block(tag: &[u8], text: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.block tag.now text.now }
+{
+    let mut out = begin(tag);
+    out.extend_from_bytes(&wrap(text));
+    out.extend_from_bytes(&end(tag));
+    out
+}
+
+fn first_line(wire: &[u8]) -> usize
+    ensures { result ≡ specs.first_line wire.now }
+    ensures bound { result ≤ length wire.now }
+{
+    let mut n = 0usize;
+    for &b in wire {
+        if b == 13 { return n; }
+        n += 1;
+    }
+    n
+}
+
+fn guess(wire: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.guess wire.now }
+{
+    let n = first_line(wire);
+    if n < 16 { return Vec::new(); }
+    wire.split_at(11).1.split_at(n - 16).0.to_vec()
+}
+
+fn candidate(wire: &[u8], tag: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.strip 0 (specs.middle wire.now tag.now) }
+{
+    let a = begin(tag).len();
+    let b = end(tag).len();
+    if wire.len() < a { return Vec::new(); }
+    let rest = wire.split_at(a).1;
+    let body = rest.split_at(rest.len().saturating_sub(b)).0;
+    strip(body)
+}
+
+/// Encode a nonempty payload under a valid label.
+pub fn encode(tag: &[u8], contents: &[u8]) -> Option<Vec<u8>>
+    ensures {
+        result ≡ cond (specs.label false tag.now && ltb 0 (length contents.now))
+        (Some (specs.frame tag.now contents.now)) None
+    }
+{
+    if !valid_label(tag) || contents.is_empty() { return None; }
+    Some(block(tag, &base64::encode(contents, base64::STANDARD)))
+}
+
+#[derive(Clone, Debug, Drop, PartialEq)]
+pub struct Pem {
+    tag: Vec<u8>,
+    contents: Vec<u8>,
+}
+
+impl Pem {
+    pub fn tag(&self) -> &[u8]
+        ensures { result.now ≡ self.now.tag }
+    {
+        &self.tag
+    }
+
+    pub fn contents(&self) -> &[u8]
+        ensures { result.now ≡ self.now.contents }
+    {
+        &self.contents
+    }
+
+    pub fn into_contents(self) -> Vec<u8>
+        ensures { result ≡ self.contents }
+    {
+        self.contents
+    }
+}
+
+/// Accept exactly one canonical block. Compare the entire original wire
+/// with its reconstruction so no discarded bytes can go unchecked.
+pub fn parse(wire: &[u8]) -> Option<Pem>
+    ensures accepted {
+        (p : types.Pem) → result ≡ Some p →
+        specs.Valid p.tag p.contents × (specs.frame p.tag p.contents ≡ wire.now)
+    }
+    ensures roundtrip {
+        (tag raw : List ℕ) → specs.Valid tag raw → specs.frame tag raw ≡ wire.now →
+        result ≡ Some (record { tag = tag; contents = raw; })
+    }
+    ensures refused {
+        result ≡ None → (tag raw : List ℕ) → specs.Valid tag raw →
+        specs.frame tag raw ≢ wire.now
+    }
+{
+    let tag = guess(wire);
+    if !valid_label(&tag) { return None; }
+    let text = candidate(wire, &tag);
+    if block(&tag, &text).as_slice() != wire { return None; }
+    let Ok(contents) = base64::decode(&text, base64::STANDARD) else { return None; };
+    if contents.is_empty() { return None; }
+    Some(Pem { tag, contents })
+}

@@ -1,0 +1,29 @@
+-- Copyright 2026 The pem-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.pem.crate.given {𝓁} as ask
+use Rattle.pem.specs as spec
+from RattleGenerated.Prelude use false, length, ◌≤◌, ◌≡◌, ◌++◌, ◌+◌
+
+abbrev pub valid_label : ask.valid_label-given
+valid_label = record {
+    loop-b = λ now. spec.label now.after now.b-iterator ≡ spec.label false now.tag.now;
+}
+
+abbrev pub wrap : ask.wrap-given
+wrap = record {
+    loop-b = λ now. (now.col ≤ 64) × (now.out ++ spec.wrap now.col now.b-iterator ≡ spec.wrap 0 now.text.now);
+}
+
+abbrev pub strip : ask.strip-given
+strip = record {
+    loop-b = λ now. (now.col ≤ 65) × (now.out ++ spec.strip now.col now.b-iterator ≡ spec.strip 0 now.body.now);
+}
+
+abbrev pub first_line : ask.first_line-given
+first_line = record {
+    loop-b = λ now. (now.n + spec.first_line now.b-iterator ≡ spec.first_line now.wire.now)
+        × (now.n + length now.b-iterator ≡ length now.wire.now);
+}

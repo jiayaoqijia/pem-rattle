@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128"
+     role="img" aria-labelledby="title">
+  <title id="title">Wrapped text between two matching boundaries</title>
+  <rect width="128" height="128" rx="28" fill="#16213a"/>
+  <g fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M32 24H20v80h12m64-80h12v46" stroke="#4f6fa8" stroke-width="6"/>
+    <path d="M36 37h56M36 52h56M36 66h36M36 88h23" stroke="#7fa7ff" stroke-width="6"/>
+    <path d="M36 37h56M36 88h23" stroke="#eff4ff" stroke-width="6" stroke-dasharray="7 9"/>
+    <path d="m74 91 10 10 24-21" stroke="#5fe3a1" stroke-width="8"/>
+  </g>
+</svg>

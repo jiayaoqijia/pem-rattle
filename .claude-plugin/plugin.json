@@ -1,0 +1,12 @@
+{
+  "name": "pem-rattle",
+  "version": "0.1.0",
+  "description": "Parse and encode a canonical PEM block in Rattle with a checked round-trip contract.",
+  "author": {
+    "name": "jiayaoqijia",
+    "url": "https://github.com/jiayaoqijia"
+  },
+  "license": "GPL-3.0-only",
+  "homepage": "https://github.com/jiayaoqijia/pem-rattle",
+  "repository": "https://github.com/jiayaoqijia/pem-rattle"
+}

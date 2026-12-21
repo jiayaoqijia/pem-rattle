@@ -1,0 +1,30 @@
+// Copyright 2026 The pem-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+#![targets("x86_64-linux")]
+use pem::{encode, parse, Pem};
+
+ghost { from Rattle.pem.specs use Valid };
+ghost { from Rattle.pem.types use Pem as P };
+
+/// A caller gets back both fields for arbitrary admissible inputs.
+#[total]
+pub fn roundtrip(tag: &[u8], raw: &[u8]) -> Option<Pem>
+    ensures {
+        Valid tag.now raw.now →
+        result ≡ Some (record { tag = tag.now; contents = raw.now; })
+    }
+{
+    let Some(wire) = encode(tag, raw) else { return None; };
+    parse(&wire)
+}
+
+#[unconfined]
+fn main() {
+    let p = roundtrip(b"DEMO 1", b"ABC").unwrap();
+    assert!(p.tag() == b"DEMO 1");
+    assert!(p.contents() == b"ABC");
+    let wire = encode(p.tag(), p.contents()).unwrap();
+    assert!(wire.as_slice() == b"-----BEGIN DEMO 1-----\r\nQUJD\r\n-----END DEMO 1-----\r\n");
+    println!("{}", String::from_utf8(wire).unwrap());
+}

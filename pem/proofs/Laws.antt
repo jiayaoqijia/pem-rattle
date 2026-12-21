@@ -1,0 +1,75 @@
+-- Copyright 2026 The pem-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+from RattleGenerated.Prelude use
+    Bool, List, [], cond, drop, eqb, false, leb, length, ltb, refl, take, true, ℕ,
+    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌||◌, ◌<◌
+from Rattle.pem.specs use Bytes, Valid, label, word, wrap, strip, begin, end, block, first_line, middle, guess, frame
+from Rattle.base64.specs use AreBytes, encode
+from Rattle.core.specs.Traits.Cmp use is_eq, list_eq, nat_cmp
+from Rattle.pem.crate.proofs.Unique use injective
+from std.List use append_assoc
+from std.Path use ap, sym, ◌∙◌
+from native.List use length-append, take_left, drop_left
+
+pub unwrapped : (col : ℕ) (text : Bytes) → col ≤ 64 → strip col (wrap col text) ≡ text
+unwrapped col [] valid = refl
+unwrapped col (b ∷ bs) valid =
+    let ih = unwrapped (cond (eqb col 64) 1 (col + 1)) bs (grind) in
+    grind (ih)
+
+line : (after : Bool) (tag rest : Bytes) → label after tag ≡ true →
+    first_line (tag ++ 45 ∷ 45 ∷ 45 ∷ 45 ∷ 45 ∷ 13 ∷ rest) ≡ length tag + 5
+line after [] rest good = refl
+line after (b ∷ bs) rest good =
+    let ih = line (word b) bs rest (grind) in
+    grind (ih)
+
+pub guessed : (tag text : Bytes) → label false tag ≡ true → guess (block tag text) ≡ tag
+guessed tag text good =
+    let tail = wrap 0 text ++ end tag in
+    let shape : block tag text ≡ [ 45, 45, 45, 45, 45, 66, 69, 71, 73, 78, 32 ] ++
+        (tag ++ 45 ∷ 45 ∷ 45 ∷ 45 ∷ 45 ∷ 13 ∷ 10 ∷ tail) =
+        ap (λ xs. [ 45, 45, 45, 45, 45, 66, 69, 71, 73, 78, 32 ] ++ xs)
+            (append_assoc tag [ 45, 45, 45, 45, 45, 13, 10 ] tail) in
+    let n : first_line (block tag text) - 16 ≡ length tag =
+        grind (ap first_line shape, line false tag (10 ∷ tail) good) in
+    ap (λ k. take k (drop 11 (block tag text))) n
+    ∙ ap (λ w. take (length tag) (drop 11 w)) shape
+    ∙ take_left tag (45 ∷ 45 ∷ 45 ∷ 45 ∷ 45 ∷ 13 ∷ 10 ∷ tail)
+
+pub center : (a b c : Bytes) →
+    take (length (a ++ (b ++ c)) - length a - length c) (drop (length a) (a ++ (b ++ c))) ≡ b
+center a b c =
+    let n : length (a ++ (b ++ c)) - length a - length c ≡ length b =
+        omega (length-append a (b ++ c), length-append b c) in
+    ap (λ k. take k (drop (length a) (a ++ (b ++ c)))) n
+    ∙ ap (take (length b)) (drop_left a (b ++ c))
+    ∙ take_left b c
+
+pub recovered : (tag text : Bytes) → strip 0 (middle (block tag text) tag) ≡ text
+recovered tag text =
+    ap (strip 0) (center (begin tag) (wrap 0 text) (end tag))
+    ∙ unwrapped 0 text omega
+
+
+pub agrees : (xs : Bytes) → list_eq (λ x y. is_eq (nat_cmp x y)) xs xs ≡ true
+agrees [] = refl
+agrees (x ∷ xs) = grind (agrees xs)
+
+pub equal : (xs ys : Bytes) → list_eq (λ x y. is_eq (nat_cmp x y)) xs ys ≡ true → xs ≡ ys
+equal [] [] same = refl
+equal [] (y ∷ ys) same = absurd cc
+equal (x ∷ xs) [] same = absurd cc
+equal (x ∷ xs) (y ∷ ys) same = grind (equal xs ys (grind))
+
+pub unique : (t x s y : Bytes) → Valid t x → Valid s y → frame t x ≡ frame s y → (t ≡ s) × (x ≡ y)
+unique t x s y good ok same =
+    let tag : t ≡ s = sym (guessed t (encode false true x) good.0)
+        ∙ ap guess same ∙ guessed s (encode false true y) ok.0 in
+    let body : encode false true x ≡ encode false true y =
+        sym (recovered t (encode false true x))
+        ∙ ap (λ w. strip 0 (middle w t)) same
+        ∙ ap (λ z. strip 0 (middle (frame s y) z)) tag
+        ∙ recovered s (encode false true y) in
+    (tag, injective x y good.2 ok.2 body)

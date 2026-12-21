@@ -1,0 +1,55 @@
+-- Copyright 2026 The pem-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- A padded RFC 4648 group determines all of its bytes. The last
+-- two characters also determine how many bytes that group contains.
+from RattleGenerated.Prelude use
+    List, [], false, length, refl, true, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌<◌
+from Rattle.base64.specs use AreBytes, encode, symbol
+from Rattle.pem.specs use Bytes
+from std.Path use ap
+
+unique : (v w : ℕ) → v < 64 → w < 64 → symbol false v ≡ symbol false w → v ≡ w
+unfolding symbol
+unique v w small small' same = grind
+
+not_pad : (v : ℕ) → v < 64 → symbol false v ≢ 61
+unfolding symbol
+not_pad v small same = grind
+
+pub injective : (xs ys : Bytes) → AreBytes xs → AreBytes ys →
+    encode false true xs ≡ encode false true ys → xs ≡ ys
+injective [] [] a b same = refl
+injective [] (u ∷ []) a b same = absurd cc
+injective [] (u ∷ v ∷ []) a b same = absurd cc
+injective [] (u ∷ v ∷ w ∷ ys) a b same = absurd cc
+injective (x ∷ []) [] a b same = absurd cc
+injective (x ∷ y ∷ []) [] a b same = absurd cc
+injective (x ∷ y ∷ z ∷ xs) [] a b same = absurd cc
+injective (x ∷ []) (u ∷ v ∷ []) a b same = absurd (not_pad (v % 16 * 4) omega cc)
+injective (x ∷ []) (u ∷ v ∷ w ∷ ys) a b same = absurd (not_pad (w % 64) omega cc)
+injective (x ∷ y ∷ []) (u ∷ []) a b same = absurd (not_pad (y % 16 * 4) omega cc)
+injective (x ∷ y ∷ []) (u ∷ v ∷ w ∷ ys) a b same = absurd (not_pad (w % 64) omega cc)
+injective (x ∷ y ∷ z ∷ xs) (u ∷ []) a b same = absurd (not_pad (z % 64) omega cc)
+injective (x ∷ y ∷ z ∷ xs) (u ∷ v ∷ []) a b same = absurd (not_pad (z % 64) omega cc)
+injective (x ∷ []) (u ∷ []) a b same =
+    let one = unique (x / 4) (u / 4) (omega a.0) (omega b.0) cc in
+    let two = unique (x % 4 * 16) (u % 4 * 16) omega omega cc in
+    ap (λ t. t ∷ []) (omega (one, two))
+injective (x ∷ y ∷ []) (u ∷ v ∷ []) a b same =
+    let one = unique (x / 4) (u / 4) (omega a.0) (omega b.0) cc in
+    let two = unique (x % 4 * 16 + y / 16) (u % 4 * 16 + v / 16) (omega a.1.0) (omega b.1.0) cc in
+    let three = unique (y % 16 * 4) (v % 16 * 4) omega omega cc in
+    let head : x ≡ u = omega (one, two, three, a.1.0, b.1.0) in
+    let next : y ≡ v = omega (one, two, three, a.1.0, b.1.0) in
+    cc (head, next)
+injective (x ∷ y ∷ z ∷ xs) (u ∷ v ∷ w ∷ ys) a b same =
+    let one = unique (x / 4) (u / 4) (omega a.0) (omega b.0) cc in
+    let two = unique (x % 4 * 16 + y / 16) (u % 4 * 16 + v / 16) (omega a.1.0) (omega b.1.0) cc in
+    let three = unique (y % 16 * 4 + z / 64) (v % 16 * 4 + w / 64) (omega a.1.1.0) (omega b.1.1.0) cc in
+    let four = unique (z % 64) (w % 64) omega omega cc in
+    let head : x ≡ u = omega (one, two, three, four, a.1.0, b.1.0, a.1.1.0, b.1.1.0) in
+    let next : y ≡ v = omega (one, two, three, four, a.1.0, b.1.0, a.1.1.0, b.1.1.0) in
+    let last : z ≡ w = omega (one, two, three, four, a.1.0, b.1.0, a.1.1.0, b.1.1.0) in
+    let rest = injective xs ys a.1.1.1 b.1.1.1 cc in
+    cc (head, next, last, rest)

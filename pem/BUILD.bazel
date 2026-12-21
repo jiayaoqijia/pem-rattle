@@ -1,0 +1,7 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "pem",
+    visibility = ["//visibility:public"],
+    deps = ["//base64", "@rattle//library/std"],
+)

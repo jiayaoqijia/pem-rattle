@@ -1,0 +1,59 @@
+-- Copyright 2026 The pem-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- A canonical profile of RFC 7468 section 3, Figure 3. Byte lists are
+-- in transmission order. All three kinds of line break here are CRLF.
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, take,
+    true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌||◌, ◌<◌
+from Rattle.base64.specs use encode, AreBytes
+
+abbrev pub Bytes : Type 0
+Bytes = List ℕ
+
+-- Uppercase ASCII words with digits. A single space or hyphen can separate words.
+abbrev pub word : ℕ → Bool
+word b = (leb 65 b && leb b 90) || (leb 48 b && leb b 57)
+
+abbrev pub label : Bool → Bytes → Bool
+label after_word [] = after_word
+label after_word (b ∷ bs) =
+    cond (word b) (label true bs)
+      (cond (after_word && (eqb b 32 || eqb b 45)) (label false bs) false)
+
+abbrev pub Valid : Bytes → Bytes → Type 0
+Valid tag raw = (label false tag ≡ true) × (0 < length raw) × AreBytes raw
+
+abbrev pub begin : Bytes → Bytes
+begin tag = [ 45, 45, 45, 45, 45, 66, 69, 71, 73, 78, 32 ] ++ tag ++ [ 45, 45, 45, 45, 45, 13, 10 ]
+
+abbrev pub end : Bytes → Bytes
+end tag = [ 13, 10, 45, 45, 45, 45, 45, 69, 78, 68, 32 ] ++ tag ++ [ 45, 45, 45, 45, 45, 13, 10 ]
+
+-- A break precedes the 65th character. The final CRLF is part of end.
+abbrev pub wrap : ℕ → Bytes → Bytes
+wrap col [] = []
+wrap col (b ∷ bs) =
+    cond (eqb col 64) [ 13, 10 ] [] ++ b ∷ wrap (cond (eqb col 64) 1 (col + 1)) bs
+
+abbrev pub block : Bytes → Bytes → Bytes
+block tag text = begin tag ++ (wrap 0 text ++ end tag)
+
+abbrev pub frame : Bytes → Bytes → Bytes
+frame tag raw = block tag (encode false true raw)
+
+-- Candidate extraction. Parsing additionally checks the entire frame.
+abbrev pub strip : ℕ → Bytes → Bytes
+strip col [] = []
+strip col (b ∷ bs) =
+    cond (ltb col 64) [ b ] [] ++ strip (cond (eqb col 65) 0 (col + 1)) bs
+
+abbrev pub first_line : Bytes → ℕ
+first_line [] = 0
+first_line (b ∷ bs) = cond (eqb b 13) 0 (1 + first_line bs)
+
+abbrev pub guess : Bytes → Bytes
+guess wire = take (first_line wire - 16) (drop 11 wire)
+
+abbrev pub middle : Bytes → Bytes → Bytes
+middle wire tag = take (length wire - length (begin tag) - length (end tag)) (drop (length (begin tag)) wire)

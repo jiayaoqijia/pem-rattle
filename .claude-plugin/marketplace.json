@@ -1,0 +1,15 @@
+{
+  "name": "pem-rattle",
+  "owner": {
+    "name": "jiayaoqijia",
+    "url": "https://github.com/jiayaoqijia"
+  },
+  "description": "Parse and encode a canonical PEM block in Rattle with a checked round-trip contract.",
+  "plugins": [
+    {
+      "name": "pem-rattle",
+      "source": "./",
+      "description": "Parse and encode a canonical PEM block in Rattle with a checked round-trip contract."
+    }
+  ]
+}
